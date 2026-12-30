@@ -1,0 +1,1832 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>GCJ-02 → WGS-84 坐标转换</title>
+  <meta name="description" content="将两步路等应用的 GCJ-02 火星坐标高精度离线转换为国际通用 WGS-84 坐标，支持多格式输入与经纬度自动纠序。" />
+
+  <!-- PWA & iPhone 主屏幕适配 -->
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="icon" type="image/png" sizes="192x192" href="./icons/icon-192.png" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./icons/apple-touch-icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="坐标转换" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="theme-color" content="#EEF5F1" media="(prefers-color-scheme: light)" />
+  <meta name="theme-color" content="#0F1817" media="(prefers-color-scheme: dark)" />
+  <meta name="format-detection" content="telephone=no" />
+
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('gcj-theme');
+        if (saved === 'dark' || saved === 'light') {
+          document.documentElement.setAttribute('data-theme', saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+
+  <style>
+    :root {
+      --bg-base: #eef5f1;
+      --bg-grad-a: #f7fbf9;
+      --bg-grad-b: #e2f0e9;
+      --bg-grad-c: #eaf2f9;
+      --contour: rgba(40, 118, 104, 0.085);
+
+      --surface: rgba(255, 255, 255, 0.84);
+      --surface-solid: #ffffff;
+      --surface-soft: rgba(242, 248, 245, 0.9);
+      --surface-input: #f8fbfa;
+      --surface-input-focus: #ffffff;
+
+      --border: rgba(34, 94, 83, 0.11);
+      --border-strong: rgba(34, 94, 83, 0.2);
+      --divider: rgba(34, 94, 83, 0.09);
+
+      --ink: #172b27;
+      --ink-secondary: #4e6963;
+      --ink-muted: #7c968f;
+      --ink-placeholder: #96ada7;
+
+      --accent: #287668;
+      --accent-hover: #1f6256;
+      --accent-soft: rgba(40, 118, 104, 0.1);
+      --accent-ring: rgba(40, 118, 104, 0.22);
+      --accent-text: #ffffff;
+
+      --success: #1f8a65;
+      --success-soft: rgba(31, 138, 101, 0.11);
+      --warn: #a66c16;
+      --warn-soft: rgba(183, 121, 31, 0.11);
+      --info: #2d6f9f;
+      --info-soft: rgba(45, 111, 159, 0.1);
+      --danger: #b54545;
+      --danger-soft: rgba(181, 69, 69, 0.09);
+
+      --shadow-card:
+        0 20px 50px -22px rgba(24, 66, 58, 0.16),
+        0 6px 18px -10px rgba(24, 66, 58, 0.08),
+        inset 0 1px 0 rgba(255, 255, 255, 0.9);
+      --shadow-btn:
+        0 10px 24px -10px rgba(40, 118, 104, 0.55),
+        0 2px 6px rgba(40, 118, 104, 0.18);
+      --shadow-btn-success:
+        0 10px 24px -10px rgba(31, 138, 101, 0.52),
+        0 2px 6px rgba(31, 138, 101, 0.16);
+      --shadow-pill: 0 2px 8px rgba(24, 66, 58, 0.08);
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg-base: #0f1817;
+        --bg-grad-a: #142220;
+        --bg-grad-b: #0c1413;
+        --bg-grad-c: #122027;
+        --contour: rgba(108, 204, 184, 0.075);
+
+        --surface: rgba(23, 36, 34, 0.84);
+        --surface-solid: #1a2a27;
+        --surface-soft: rgba(31, 47, 44, 0.82);
+        --surface-input: rgba(16, 26, 24, 0.78);
+        --surface-input-focus: rgba(19, 31, 29, 0.96);
+
+        --border: rgba(140, 214, 198, 0.11);
+        --border-strong: rgba(140, 214, 198, 0.24);
+        --divider: rgba(140, 214, 198, 0.09);
+
+        --ink: #eaf4f1;
+        --ink-secondary: #9cb6b0;
+        --ink-muted: #6f8b85;
+        --ink-placeholder: #5c7670;
+
+        --accent: #49b39d;
+        --accent-hover: #5ac4ae;
+        --accent-soft: rgba(73, 179, 157, 0.14);
+        --accent-ring: rgba(73, 179, 157, 0.28);
+        --accent-text: #0b1c19;
+
+        --success: #46c293;
+        --success-soft: rgba(70, 194, 147, 0.15);
+        --warn: #e2b058;
+        --warn-soft: rgba(226, 176, 88, 0.14);
+        --info: #7ab8e8;
+        --info-soft: rgba(122, 184, 232, 0.14);
+        --danger: #e28080;
+        --danger-soft: rgba(226, 128, 128, 0.13);
+
+        --shadow-card:
+          0 24px 60px -22px rgba(0, 0, 0, 0.52),
+          0 8px 20px -10px rgba(0, 0, 0, 0.34),
+          inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        --shadow-btn:
+          0 12px 26px -10px rgba(73, 179, 157, 0.42),
+          0 2px 6px rgba(0, 0, 0, 0.28);
+        --shadow-btn-success:
+          0 12px 26px -10px rgba(70, 194, 147, 0.42),
+          0 2px 6px rgba(0, 0, 0, 0.28);
+        --shadow-pill: 0 2px 10px rgba(0, 0, 0, 0.32);
+      }
+    }
+
+    :root[data-theme="dark"] {
+      --bg-base: #0f1817;
+      --bg-grad-a: #142220;
+      --bg-grad-b: #0c1413;
+      --bg-grad-c: #122027;
+      --contour: rgba(108, 204, 184, 0.075);
+
+      --surface: rgba(23, 36, 34, 0.84);
+      --surface-solid: #1a2a27;
+      --surface-soft: rgba(31, 47, 44, 0.82);
+      --surface-input: rgba(16, 26, 24, 0.78);
+      --surface-input-focus: rgba(19, 31, 29, 0.96);
+
+      --border: rgba(140, 214, 198, 0.11);
+      --border-strong: rgba(140, 214, 198, 0.24);
+      --divider: rgba(140, 214, 198, 0.09);
+
+      --ink: #eaf4f1;
+      --ink-secondary: #9cb6b0;
+      --ink-muted: #6f8b85;
+      --ink-placeholder: #5c7670;
+
+      --accent: #49b39d;
+      --accent-hover: #5ac4ae;
+      --accent-soft: rgba(73, 179, 157, 0.14);
+      --accent-ring: rgba(73, 179, 157, 0.28);
+      --accent-text: #0b1c19;
+
+      --success: #46c293;
+      --success-soft: rgba(70, 194, 147, 0.15);
+      --warn: #e2b058;
+      --warn-soft: rgba(226, 176, 88, 0.14);
+      --info: #7ab8e8;
+      --info-soft: rgba(122, 184, 232, 0.14);
+      --danger: #e28080;
+      --danger-soft: rgba(226, 128, 128, 0.13);
+
+      --shadow-card:
+        0 24px 60px -22px rgba(0, 0, 0, 0.52),
+        0 8px 20px -10px rgba(0, 0, 0, 0.34),
+        inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      --shadow-btn:
+        0 12px 26px -10px rgba(73, 179, 157, 0.42),
+        0 2px 6px rgba(0, 0, 0, 0.28);
+      --shadow-btn-success:
+        0 12px 26px -10px rgba(70, 194, 147, 0.42),
+        0 2px 6px rgba(0, 0, 0, 0.28);
+      --shadow-pill: 0 2px 10px rgba(0, 0, 0, 0.32);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html {
+      height: 100%;
+      background: var(--bg-base);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC",
+        "Hiragino Sans GB", "Microsoft YaHei UI", "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      -webkit-font-smoothing: antialiased;
+      text-rendering: optimizeLegibility;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100%;
+      min-height: 100dvh;
+      position: relative;
+      overflow-x: hidden;
+      background:
+        radial-gradient(1100px 680px at 14% -8%, var(--bg-grad-a) 0%, transparent 62%),
+        radial-gradient(880px 620px at 92% 6%, var(--bg-grad-c) 0%, transparent 58%),
+        radial-gradient(960px 680px at 55% 108%, var(--bg-grad-b) 0%, transparent 62%),
+        var(--bg-base);
+      transition: background-color 0.35s ease, color 0.3s ease;
+    }
+
+    /* Decorative topographic contours */
+    .topo-bg {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+    .topo-svg {
+      position: absolute;
+      width: 560px;
+      height: 560px;
+      color: var(--contour);
+      transition: color 0.35s ease;
+    }
+    .topo-tr { top: -180px; right: -170px; transform: rotate(-12deg); }
+    .topo-bl { bottom: -210px; left: -190px; transform: rotate(24deg) scale(0.95); }
+
+    /* Main centered container */
+    .shell {
+      position: relative;
+      z-index: 1;
+      width: 100%;
+      max-width: 560px;
+      min-height: 100dvh;
+      margin: 0 auto;
+      padding:
+        max(28px, env(safe-area-inset-top) + 18px)
+        max(18px, env(safe-area-inset-right) + 14px)
+        max(28px, env(safe-area-inset-bottom) + 20px)
+        max(18px, env(safe-area-inset-left) + 14px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+
+    /* Header */
+    .header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 0 4px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 13px;
+      flex-shrink: 0;
+      box-shadow: 0 8px 20px -8px rgba(30, 91, 82, 0.42);
+      overflow: hidden;
+    }
+    .brand-icon svg {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .brand-text {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      min-width: 0;
+    }
+    .brand-title {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 680;
+      letter-spacing: -0.015em;
+      line-height: 1.2;
+      color: var(--ink);
+    }
+    .brand-sub {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 500;
+      letter-spacing: 0.03em;
+      color: var(--ink-muted);
+    }
+    .brand-sub .dot {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--accent);
+      opacity: 0.78;
+    }
+
+    .theme-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      color: var(--ink-secondary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+    }
+    .theme-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--ink);
+    }
+    .theme-btn:active { transform: scale(0.93); }
+    .theme-btn svg { width: 17px; height: 17px; }
+
+    /* Main Glass Card */
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(26px) saturate(165%);
+      -webkit-backdrop-filter: blur(26px) saturate(165%);
+      border: 1px solid var(--border);
+      border-radius: 26px;
+      padding: 22px;
+      box-shadow: var(--shadow-card);
+      transition: background-color 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    /* Section Headers */
+    .section-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+      min-height: 30px;
+    }
+    .section-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--ink-secondary);
+      letter-spacing: 0.01em;
+    }
+    .badge-crs {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      background: var(--accent-soft);
+      color: var(--accent);
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Small ghost actions */
+    .head-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .ghost-btn {
+      height: 34px;
+      padding: 0 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--ink-secondary);
+      font-size: 12.5px;
+      font-weight: 550;
+      font-family: inherit;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+    .ghost-btn:hover {
+      border-color: var(--border-strong);
+      color: var(--accent);
+      background: var(--surface-input-focus);
+    }
+    .ghost-btn:active { transform: scale(0.95); }
+    .ghost-btn svg { width: 13.5px; height: 13.5px; flex-shrink: 0; }
+    .ghost-btn.is-hidden {
+      opacity: 0;
+      pointer-events: none;
+      width: 0;
+      padding: 0;
+      margin-left: -6px;
+      border-width: 0;
+      overflow: hidden;
+    }
+
+    /* Input Area */
+    .input-wrap {
+      position: relative;
+    }
+    .coord-input {
+      width: 100%;
+      min-height: 92px;
+      padding: 14px 16px;
+      border-radius: 16px;
+      border: 1.5px solid var(--border);
+      background: var(--surface-input);
+      color: var(--ink);
+      font-family: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas,
+        "PingFang SC", "Microsoft YaHei UI", monospace;
+      font-size: 16px; /* Prevents iOS Safari auto-zoom */
+      line-height: 1.55;
+      font-variant-numeric: tabular-nums;
+      resize: none;
+      outline: none;
+      transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+      overflow-y: auto;
+    }
+    .coord-input::placeholder {
+      color: var(--ink-placeholder);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", sans-serif;
+      font-size: 14.5px;
+      line-height: 1.6;
+    }
+    .coord-input:focus {
+      background: var(--surface-input-focus);
+      border-color: var(--accent);
+      box-shadow: 0 0 0 4px var(--accent-ring);
+    }
+
+    /* Subtle helper line below empty input */
+    .input-hint-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 8px;
+      min-height: 22px;
+    }
+    .hint-text {
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.4;
+    }
+    .sample-link {
+      border: none;
+      background: none;
+      padding: 2px 6px;
+      margin: -2px -6px;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 550;
+      color: var(--accent);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.16s ease, opacity 0.16s ease;
+    }
+    .sample-link:hover { background: var(--accent-soft); }
+    .sample-link:active { opacity: 0.7; }
+
+    /* Delicate Flow Divider */
+    .flow-divider {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 14px 0 16px;
+    }
+    .flow-divider::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+      background: var(--divider);
+    }
+    .flow-node {
+      position: relative;
+      width: 30px;
+      height: 30px;
+      border-radius: 50%;
+      background: var(--surface-solid);
+      border: 1px solid var(--border);
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.25s ease;
+    }
+    .flow-node svg { width: 14px; height: 14px; transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+    .card.has-result .flow-node {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+    .card.has-result .flow-node svg { transform: translateY(1px); }
+
+    /* Minimal Format Segmented Toggle */
+    .seg-toggle {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      gap: 2px;
+    }
+    .seg-btn {
+      position: relative;
+      border: none;
+      background: transparent;
+      padding: 6px 12px;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 560;
+      color: var(--ink-muted);
+      cursor: pointer;
+      white-space: nowrap;
+      transition: color 0.18s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    .seg-btn:hover { color: var(--ink-secondary); }
+    .seg-btn[aria-pressed="true"] {
+      background: var(--surface-solid);
+      color: var(--accent);
+      box-shadow: var(--shadow-pill);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) .seg-btn[aria-pressed="true"] {
+        background: rgba(73, 179, 157, 0.22);
+        color: #7ee2cc;
+        box-shadow: inset 0 0 0 1px rgba(73, 179, 157, 0.34), var(--shadow-pill);
+      }
+    }
+    :root[data-theme="dark"] .seg-btn[aria-pressed="true"] {
+      background: rgba(73, 179, 157, 0.22);
+      color: #7ee2cc;
+      box-shadow: inset 0 0 0 1px rgba(73, 179, 157, 0.34), var(--shadow-pill);
+    }
+
+    /* Result Display Box */
+    .output-box {
+      min-height: 76px;
+      padding: 16px;
+      border-radius: 16px;
+      background: var(--surface-soft);
+      border: 1.5px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      gap: 4px;
+      transition: border-color 0.24s ease, background-color 0.24s ease;
+      position: relative;
+      cursor: default;
+    }
+    .card.has-result .output-box {
+      border-color: rgba(40, 118, 104, 0.28);
+      cursor: pointer;
+    }
+    .card.has-result .output-box:hover {
+      border-color: var(--accent);
+    }
+    :root[data-theme="dark"] .card.has-result .output-box {
+      border-color: rgba(73, 179, 157, 0.3);
+    }
+    .card.has-error .output-box {
+      border-color: rgba(181, 69, 69, 0.32);
+      background: var(--danger-soft);
+    }
+
+    .output-value {
+      font-family: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+      font-size: clamp(16.5px, 4.4vw, 20.5px);
+      font-weight: 640;
+      letter-spacing: -0.015em;
+      line-height: 1.4;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+      word-break: keep-all;
+      overflow-wrap: anywhere;
+      user-select: all;
+      -webkit-user-select: all;
+    }
+    .output-placeholder {
+      font-size: 13.5px;
+      color: var(--ink-placeholder);
+      line-height: 1.45;
+      user-select: none;
+    }
+    .output-error {
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--danger);
+      line-height: 1.45;
+    }
+
+    /* Info Chips */
+    .chips-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      margin-top: 12px;
+      min-height: 0;
+    }
+    .chips-row:empty { display: none; }
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 550;
+      line-height: 1.3;
+      background: var(--surface-soft);
+      color: var(--ink-secondary);
+      border: 1px solid var(--border);
+      font-variant-numeric: tabular-nums;
+      animation: chipIn 0.24s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .chip svg { width: 12px; height: 12px; flex-shrink: 0; }
+    .chip-accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: transparent;
+    }
+    .chip-warn {
+      background: var(--warn-soft);
+      color: var(--warn);
+      border-color: transparent;
+    }
+    .chip-info {
+      background: var(--info-soft);
+      color: var(--info);
+      border-color: transparent;
+    }
+
+    @keyframes chipIn {
+      from { opacity: 0; transform: translateY(4px) scale(0.96); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* Primary Copy Button */
+    .copy-btn {
+      margin-top: 16px;
+      width: 100%;
+      height: 50px;
+      border: none;
+      border-radius: 15px;
+      background: var(--accent);
+      color: var(--accent-text);
+      font-family: inherit;
+      font-size: 15px;
+      font-weight: 620;
+      letter-spacing: 0.01em;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+      box-shadow: var(--shadow-btn);
+      transition: transform 0.14s ease, background-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+    }
+    .copy-btn:hover:not(:disabled) {
+      background: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+    .copy-btn:active:not(:disabled) {
+      transform: translateY(0) scale(0.98);
+    }
+    .copy-btn:disabled {
+      opacity: 0.42;
+      box-shadow: none;
+      cursor: not-allowed;
+    }
+    .copy-btn.is-copied {
+      background: var(--success);
+      box-shadow: var(--shadow-btn-success);
+    }
+    .copy-btn svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+    /* Recent History Card (Easter egg) */
+    .history-card {
+      background: var(--surface);
+      backdrop-filter: blur(22px) saturate(150%);
+      -webkit-backdrop-filter: blur(22px) saturate(150%);
+      border: 1px solid var(--border);
+      border-radius: 22px;
+      padding: 14px 18px 16px;
+      box-shadow: 0 12px 34px -22px rgba(24, 66, 58, 0.16);
+      animation: fadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .history-card[hidden] { display: none; }
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+      padding: 0 2px;
+    }
+    .history-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      color: var(--ink-muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .history-title svg { width: 13.5px; height: 13.5px; }
+    .history-clear {
+      border: none;
+      background: none;
+      padding: 3px 7px;
+      border-radius: 7px;
+      font-family: inherit;
+      font-size: 12px;
+      color: var(--ink-muted);
+      cursor: pointer;
+      transition: color 0.16s ease, background-color 0.16s ease;
+    }
+    .history-clear:hover {
+      color: var(--danger);
+      background: var(--danger-soft);
+    }
+    .history-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .history-item {
+      width: 100%;
+      border: 1px solid transparent;
+      background: transparent;
+      border-radius: 12px;
+      padding: 9px 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      text-align: left;
+      font-family: inherit;
+      cursor: pointer;
+      transition: background-color 0.16s ease, border-color 0.16s ease;
+    }
+    .history-item:hover {
+      background: var(--surface-soft);
+      border-color: var(--border);
+    }
+    .history-item:active { transform: scale(0.99); }
+    .history-coord {
+      font-family: ui-monospace, "SF Mono", "JetBrains Mono", Consolas, monospace;
+      font-size: 12.5px;
+      font-weight: 560;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .history-meta {
+      font-size: 11px;
+      color: var(--ink-muted);
+      white-space: nowrap;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Footer */
+    .footer {
+      text-align: center;
+      font-size: 12px;
+      color: var(--ink-muted);
+      line-height: 1.6;
+      padding: 2px 8px 0;
+    }
+    .footer .sep {
+      margin: 0 6px;
+      opacity: 0.45;
+    }
+
+    /* Subtle floating toast */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(24px, env(safe-area-inset-bottom) + 14px);
+      transform: translateX(-50%) translateY(16px);
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--ink);
+      color: var(--surface-solid);
+      font-size: 13px;
+      font-weight: 550;
+      box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @media (max-width: 440px) {
+      .shell {
+        justify-content: flex-start;
+        padding-top: max(20px, env(safe-area-inset-top) + 14px);
+      }
+      .card {
+        padding: 18px 16px 20px;
+        border-radius: 22px;
+      }
+      .coord-input {
+        min-height: 86px;
+        padding: 12px 14px;
+      }
+      .output-box {
+        padding: 14px 12px;
+      }
+      .history-card {
+        padding: 12px 14px 14px;
+        border-radius: 19px;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <!-- Subtle topographic contour background -->
+  <div class="topo-bg" aria-hidden="true">
+    <svg class="topo-svg topo-tr" viewBox="0 0 400 400" fill="none">
+      <path d="M55 210c-22-72 28-146 102-158 76-12 162 24 186 98 22 68-14 148-84 176-72 29-178-24-204-116Z" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M88 212c-16-54 22-112 78-121 58-9 124 18 142 74 17 52-10 112-64 134-55 22-136-18-156-87Z" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M122 214c-11-36 15-76 52-82 39-6 84 12 96 50 11 35-7 76-43 91-37 15-92-12-105-59Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M158 215c-6-20 8-42 29-45 21-3 46 7 53 27 6 19-4 42-24 50-20 8-51-7-58-32Z" stroke="currentColor" stroke-width="1.2"/>
+    </svg>
+    <svg class="topo-svg topo-bl" viewBox="0 0 400 400" fill="none">
+      <path d="M40 198c10-80 86-138 166-132 82 6 146 74 142 152-4 76-74 134-156 128-84-6-162-66-152-148Z" stroke="currentColor" stroke-width="1.4"/>
+      <path d="M82 200c8-58 64-100 124-96 61 4 108 55 105 112-3 56-55 98-116 94-62-4-120-49-113-110Z" stroke="currentColor" stroke-width="1.3"/>
+      <path d="M126 202c5-36 41-62 79-60 39 3 69 35 67 71-2 35-35 62-74 59-40-3-77-31-72-70Z" stroke="currentColor" stroke-width="1.2"/>
+      <path d="M168 203c2-16 19-28 36-27 18 1 31 16 30 32-1 16-16 28-33 27-18-1-35-14-33-32Z" stroke="currentColor" stroke-width="1.2"/>
+    </svg>
+  </div>
+
+  <main class="shell">
+    <!-- Header -->
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 512 512">
+            <defs>
+              <linearGradient id="logoBg" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stop-color="#3A9684"/>
+                <stop offset="100%" stop-color="#1E5B52"/>
+              </linearGradient>
+            </defs>
+            <rect width="512" height="512" fill="url(#logoBg)"/>
+            <path d="M96 364 L214 214 L294 300 L342 240 L424 344 L424 374 L96 374 Z" fill="#D8F0E8" fill-opacity="0.38"/>
+            <path d="M122 374 L256 212 L390 374 Z" fill="#F8FCFA" fill-opacity="0.96"/>
+            <path d="M256 226 C244 256 294 274 272 308 C252 336 224 344 214 374" fill="none" stroke="#2B7A6B" stroke-width="12" stroke-linecap="round" stroke-opacity="0.52"/>
+            <circle cx="256" cy="144" r="46" fill="none" stroke="#FFFFFF" stroke-width="5" stroke-opacity="0.38"/>
+            <circle cx="256" cy="144" r="26" fill="#FFFFFF"/>
+            <circle cx="256" cy="144" r="10.5" fill="#2B7A6B"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1 class="brand-title">坐标转换</h1>
+          <div class="brand-sub">
+            <span class="dot"></span>
+            <span>GCJ-02 → WGS-84 · 离线高精度</span>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="theme-btn" id="themeBtn" aria-label="切换浅色/深色主题" title="切换浅色 / 深色模式">
+        <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"></svg>
+      </button>
+    </header>
+
+    <!-- Main Converter Card -->
+    <section class="card" id="converterCard" aria-label="坐标转换器">
+      <!-- Input -->
+      <div class="section-head">
+        <div class="section-label">
+          <span>输入坐标</span>
+          <span class="badge-crs">GCJ-02</span>
+        </div>
+        <div class="head-actions">
+          <button type="button" class="ghost-btn" id="pasteBtn" aria-label="从剪贴板粘贴">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="8" y="2" width="8" height="4" rx="1"/>
+              <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>
+            </svg>
+            <span>粘贴</span>
+          </button>
+          <button type="button" class="ghost-btn is-hidden" id="clearBtn" aria-label="清空输入">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 6 6 18M6 6l12 12"/>
+            </svg>
+            <span>清空</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="input-wrap">
+        <textarea
+          id="coordInput"
+          class="coord-input"
+          rows="3"
+          spellcheck="false"
+          autocomplete="off"
+          autocorrect="off"
+          autocapitalize="off"
+          inputmode="text"
+          placeholder="粘贴两步路或任意格式经纬度&#10;例：【GCJ02】 24.40406054°N, 113.65854479°E"
+          aria-label="GCJ-02 坐标输入"
+        ></textarea>
+      </div>
+
+      <div class="input-hint-row">
+        <span class="hint-text" id="inputHint">支持 DD / DMS / DM 及写反自动纠序</span>
+        <button type="button" class="sample-link" id="sampleBtn">填入示例</button>
+      </div>
+
+      <!-- Flow divider -->
+      <div class="flow-divider" aria-hidden="true">
+        <div class="flow-node">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 5v14M6 13l6 6 6-6"/>
+          </svg>
+        </div>
+      </div>
+
+      <!-- Output -->
+      <div class="section-head">
+        <div class="section-label">
+          <span>转换结果</span>
+          <span class="badge-crs">WGS-84</span>
+        </div>
+
+        <div class="seg-toggle" role="group" aria-label="输出格式切换">
+          <button type="button" class="seg-btn" id="fmtDegBtn" data-fmt="deg" aria-pressed="true">度标</button>
+          <button type="button" class="seg-btn" id="fmtNumBtn" data-fmt="num" aria-pressed="false">纯数字</button>
+        </div>
+      </div>
+
+      <div class="output-box" id="outputBox" role="status" aria-live="polite" title="点击也可快速复制">
+        <span class="output-placeholder" id="outputPlaceholder">粘贴 GCJ-02 坐标后自动显示国际通用 WGS-84 坐标</span>
+        <span class="output-value" id="outputValue" hidden></span>
+        <span class="output-error" id="outputError" hidden></span>
+      </div>
+
+      <div class="chips-row" id="chipsRow"></div>
+
+      <button type="button" class="copy-btn" id="copyBtn" disabled>
+        <svg id="copyIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="9" y="9" width="13" height="13" rx="2.5"/>
+          <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>
+        </svg>
+        <span id="copyLabel">复制 WGS-84 经纬度</span>
+      </button>
+    </section>
+
+    <!-- Easter egg: Recent local history (appears after first conversion) -->
+    <section class="history-card" id="historyCard" hidden aria-label="最近转换记录">
+      <div class="history-head">
+        <span class="history-title">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 12a9 9 0 1 0 3-6.7L3 8"/>
+            <path d="M3 3v5h5"/>
+            <path d="M12 7v5l3 2"/>
+          </svg>
+          <span>最近记录（仅存本地）</span>
+        </span>
+        <button type="button" class="history-clear" id="clearHistoryBtn">清空</button>
+      </div>
+      <ul class="history-list" id="historyList"></ul>
+    </section>
+
+    <!-- Minimal footer -->
+    <footer class="footer">
+      <span>纯本地离线计算，不上传坐标</span>
+      <span class="sep">·</span>
+      <span>迭代反演精度 &lt; 1 mm</span>
+    </footer>
+  </main>
+
+  <div class="toast" id="toast" role="alert" aria-live="assertive"></div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ---------------- Constants & Storage Keys ---------------- */
+      const SAMPLE_COORD = '【GCJ02】 24.40406054°N, 113.65854479°E';
+      const STORAGE_FMT = 'gcj-format';
+      const STORAGE_THEME = 'gcj-theme';
+      const STORAGE_HISTORY = 'gcj-history-v1';
+      const MAX_HISTORY = 5;
+
+      const PI = Math.PI;
+      const AXIS = 6378245.0;
+      const EE = 0.00669342162296594323;
+
+      /* ---------------- DOM Refs ---------------- */
+      const card = document.getElementById('converterCard');
+      const inputEl = document.getElementById('coordInput');
+      const pasteBtn = document.getElementById('pasteBtn');
+      const clearBtn = document.getElementById('clearBtn');
+      const sampleBtn = document.getElementById('sampleBtn');
+      const inputHint = document.getElementById('inputHint');
+      const fmtDegBtn = document.getElementById('fmtDegBtn');
+      const fmtNumBtn = document.getElementById('fmtNumBtn');
+      const outputBox = document.getElementById('outputBox');
+      const outputPlaceholder = document.getElementById('outputPlaceholder');
+      const outputValue = document.getElementById('outputValue');
+      const outputError = document.getElementById('outputError');
+      const chipsRow = document.getElementById('chipsRow');
+      const copyBtn = document.getElementById('copyBtn');
+      const copyIcon = document.getElementById('copyIcon');
+      const copyLabel = document.getElementById('copyLabel');
+      const historyCard = document.getElementById('historyCard');
+      const historyList = document.getElementById('historyList');
+      const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+      const themeBtn = document.getElementById('themeBtn');
+      const themeIcon = document.getElementById('themeIcon');
+      const toastEl = document.getElementById('toast');
+
+      /* ---------------- State ---------------- */
+      let outputFormat = 'deg'; // 'deg' | 'num'
+      let lastResult = null;
+      let copiedTimer = null;
+      let toastTimer = null;
+      let historySaveTimer = null;
+
+      try {
+        const savedFmt = localStorage.getItem(STORAGE_FMT);
+        if (savedFmt === 'deg' || savedFmt === 'num') outputFormat = savedFmt;
+      } catch (e) {}
+
+      /* ---------------- GCJ-02 → WGS-84 High-Precision Algorithm ---------------- */
+      function outOfChina(lat, lon) {
+        return lon < 72.004 || lon > 137.8347 || lat < 0.8293 || lat > 55.8271;
+      }
+
+      function transformLat(x, y) {
+        let ret = -100.0 + 2.0 * x + 3.0 * y + 0.2 * y * y + 0.1 * x * y + 0.2 * Math.sqrt(Math.abs(x));
+        ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+        ret += ((20.0 * Math.sin(y * PI) + 40.0 * Math.sin((y / 3.0) * PI)) * 2.0) / 3.0;
+        ret += ((160.0 * Math.sin((y / 12.0) * PI) + 320.0 * Math.sin((y * PI) / 30.0)) * 2.0) / 3.0;
+        return ret;
+      }
+
+      function transformLon(x, y) {
+        let ret = 300.0 + x + 2.0 * y + 0.1 * x * x + 0.1 * x * y + 0.1 * Math.sqrt(Math.abs(x));
+        ret += ((20.0 * Math.sin(6.0 * x * PI) + 20.0 * Math.sin(2.0 * x * PI)) * 2.0) / 3.0;
+        ret += ((20.0 * Math.sin(x * PI) + 40.0 * Math.sin((x / 3.0) * PI)) * 2.0) / 3.0;
+        ret += ((150.0 * Math.sin((x / 12.0) * PI) + 300.0 * Math.sin((x / 30.0) * PI)) * 2.0) / 3.0;
+        return ret;
+      }
+
+      function wgs84ToGcj02(lat, lon) {
+        if (outOfChina(lat, lon)) return { lat, lon };
+        let dLat = transformLat(lon - 105.0, lat - 35.0);
+        let dLon = transformLon(lon - 105.0, lat - 35.0);
+        const radLat = (lat / 180.0) * PI;
+        let magic = Math.sin(radLat);
+        magic = 1 - EE * magic * magic;
+        const sqrtMagic = Math.sqrt(magic);
+        dLat = (dLat * 180.0) / (((AXIS * (1 - EE)) / (magic * sqrtMagic)) * PI);
+        dLon = (dLon * 180.0) / ((AXIS / sqrtMagic) * Math.cos(radLat) * PI);
+        return { lat: lat + dLat, lon: lon + dLon };
+      }
+
+      /** Iterative exact inverse GCJ-02 → WGS-84 (converges to < 1e-11 deg, sub-millimeter) */
+      function gcj02ToWgs84(gcjLat, gcjLon) {
+        if (outOfChina(gcjLat, gcjLon)) {
+          return { lat: gcjLat, lon: gcjLon, outsideChina: true, offsetMeters: 0 };
+        }
+        let wLat = gcjLat;
+        let wLon = gcjLon;
+        for (let i = 0; i < 12; i++) {
+          const cur = wgs84ToGcj02(wLat, wLon);
+          const dLat = gcjLat - cur.lat;
+          const dLon = gcjLon - cur.lon;
+          wLat += dLat;
+          wLon += dLon;
+          if (Math.abs(dLat) < 1e-11 && Math.abs(dLon) < 1e-11) break;
+        }
+        return {
+          lat: wLat,
+          lon: wLon,
+          outsideChina: false,
+          offsetMeters: haversineMeters(gcjLat, gcjLon, wLat, wLon)
+        };
+      }
+
+      function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000.0;
+        const p1 = (lat1 * PI) / 180;
+        const p2 = (lat2 * PI) / 180;
+        const dp = ((lat2 - lat1) * PI) / 180;
+        const dl = ((lon2 - lon1) * PI) / 180;
+        const a = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+        return 2 * R * Math.asin(Math.min(1, Math.sqrt(a)));
+      }
+
+      /* ---------------- Universal Coordinate Parser ---------------- */
+      function normalizeText(raw) {
+        let s = raw.normalize('NFKC');
+        // Replace various degree / minute / second glyphs
+        s = s
+          .replace(/[º˚°]/g, '°')
+          .replace(/[′’`＇]/g, "'")
+          .replace(/[″”＂]/g, '"')
+          .replace(/[−–—－]/g, '-')
+          .replace(/[，、；;|｜\t\r\n]+/g, ' , ');
+        return s.trim();
+      }
+
+      function detectCrsWarning(raw) {
+        const upper = raw.normalize('NFKC').toUpperCase();
+        if (/\bBD[\s-]?0?9\b|百度坐标|BAIDU/.test(upper)) {
+          return '检测到可能为 BD-09（百度）坐标，本工具仅按 GCJ-02 转换';
+        }
+        if (/\bWGS[\s-]?84\b|\bEPSG\s*:?\s*4326\b/.test(upper) && !/GCJ[\s-]?0?2/.test(upper)) {
+          return '文本含 WGS-84 标注，请确认输入确实为 GCJ-02';
+        }
+        return null;
+      }
+
+      function dirToAxisAndSign(token) {
+        if (!token) return { axis: null, sign: 1 };
+        const t = token.toUpperCase();
+        if (t === 'N' || t === 'NORTH' || t === '北纬' || t === '北' || t === '纬' || t === '纬度' || t === 'LAT' || t === 'LATITUDE') {
+          return { axis: 'lat', sign: 1 };
+        }
+        if (t === 'S' || t === 'SOUTH' || t === '南纬' || t === '南') {
+          return { axis: 'lat', sign: -1 };
+        }
+        if (t === 'E' || t === 'EAST' || t === '东经' || t === '东' || t === '经' || t === '经度' || t === 'LON' || t === 'LNG' || t === 'LONG' || t === 'LONGITUDE') {
+          return { axis: 'lon', sign: 1 };
+        }
+        if (t === 'W' || t === 'WEST' || t === '西经' || t === '西') {
+          return { axis: 'lon', sign: -1 };
+        }
+        return { axis: null, sign: 1 };
+      }
+
+      function resolvePair(a, b) {
+        let lat = null;
+        let lon = null;
+        let swapped = false;
+        let swapReason = '';
+
+        // 1. Explicit axis labels (N/S/E/W, 经度/纬度, lat/lon/lng)
+        if (a.axis && b.axis && a.axis !== b.axis) {
+          if (a.axis === 'lat') {
+            lat = a.val;
+            lon = b.val;
+          } else {
+            lat = b.val;
+            lon = a.val;
+            swapped = true;
+            swapReason = '已自动纠序（经度在前）';
+          }
+        } else if (a.axis === 'lon' || b.axis === 'lat') {
+          lat = b.val;
+          lon = a.val;
+          swapped = true;
+          swapReason = '已自动纠序（经度在前）';
+        } else if (a.axis === 'lat' || b.axis === 'lon') {
+          lat = a.val;
+          lon = b.val;
+        } else {
+          // 2. Hard numeric bound check
+          const aAbs = Math.abs(a.val);
+          const bAbs = Math.abs(b.val);
+          if (aAbs > 90 && aAbs <= 180 && bAbs <= 90) {
+            lon = a.val;
+            lat = b.val;
+            swapped = true;
+            swapReason = '已自动纠序（经度在前）';
+          } else if (bAbs > 90 && bAbs <= 180 && aAbs <= 90) {
+            lat = a.val;
+            lon = b.val;
+          } else if (a.val >= 70 && a.val <= 90 && b.val >= 15 && b.val <= 55) {
+            // 3. Smart western-China bare-number heuristic (e.g. Kashgar 75.99, 39.47 / Ngari 80.1, 32.5)
+            lon = a.val;
+            lat = b.val;
+            swapped = true;
+            swapReason = '已按中国区域自动纠序（经度在前）';
+          } else {
+            lat = a.val;
+            lon = b.val;
+          }
+        }
+
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+        if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+        return { lat, lon, swapped, swapReason };
+      }
+
+      /** Strip non-coordinate numeric tags like GCJ02, WGS84, altitude, accuracy, dates/times */
+      function stripNoise(s) {
+        return s
+          // Coordinate system tags
+          .replace(/(?:GCJ|WGS|BD)[\s_-]?0?(?:2|84|9)\b/gi, ' ')
+          .replace(/EPSG\s*:?\s*\d+/gi, ' ')
+          // Altitude / elevation / accuracy / speed / distance metadata
+          .replace(/(?:海拔|高度|高程|alt(?:itude)?|ele(?:vation)?|精度|误差|acc(?:uracy)?|速度|里程)\s*[:=：]?\s*[-+]?\d+(?:\.\d+)?\s*(?:km|m|米|千米|公里|km\/h|m\/s)?/gi, ' ')
+          // Date / time strings
+          .replace(/\b\d{4}[-/.年]\d{1,2}[-/.月]\d{1,2}日?\b/g, ' ')
+          .replace(/\b\d{1,2}:\d{2}(?::\d{2})?\b/g, ' ');
+      }
+
+      function parseDmsOrDm(s) {
+        // Two mutually exclusive branches:
+        //  A) Prefix-labeled: N24°24'14.62" / 北纬 24°24'14.62" / lat: 24°24.24'
+        //  B) Suffix-labeled or bare: 24°24'14.62"N / 24°24'14.62"
+        // Prevents a leading label from swallowing the next coordinate's prefix.
+        const dirPre = '(北纬|南纬|东经|西经|longitude|latitude|long|lon|lng|lat|north|south|east|west|[NSEW]|经度|纬度|经|纬)';
+        const dirPost = '(北纬|南纬|东经|西经|north|south|east|west|[NSEW])';
+        const body = '([-+]?)\\s*(\\d{1,3})\\s*(?:°|度|d)\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*(?:\'|分|m)?(?:\\s*(\\d{1,2}(?:\\.\\d+)?)\\s*(?:"|秒|s)?)?';
+        const dmsRe = new RegExp(
+          dirPre + '\\s*[:=：]?\\s*' + body +
+          '|' +
+          body + '(?:\\s*' + dirPost + '(?![A-Za-z\\d.]))?',
+          'gi'
+        );
+
+        const items = [];
+        let m;
+        while ((m = dmsRe.exec(s)) !== null) {
+          const isPrefixBranch = m[1] !== undefined;
+          const pre = isPrefixBranch ? m[1] : '';
+          const signChar = (isPrefixBranch ? m[2] : m[6]) || '';
+          const degStr = isPrefixBranch ? m[3] : m[7];
+          const minStr = isPrefixBranch ? m[4] : m[8];
+          const secStr = isPrefixBranch ? m[5] : m[9];
+          const post = isPrefixBranch ? '' : (m[10] || '');
+
+          const deg = parseFloat(degStr);
+          const min = parseFloat(minStr);
+          const sec = secStr !== undefined ? parseFloat(secStr) : null;
+
+          const matchedText = m[0];
+          const hasMinMark = /['分m]/i.test(matchedText);
+          const hasSecMark = /["秒s]/i.test(matchedText);
+          const isDecimalMin = String(minStr).includes('.');
+          if (!hasMinMark && !hasSecMark && sec === null) continue;
+          if (deg > 180 || min >= 60 || (sec !== null && sec >= 60)) continue;
+
+          // Guard against single-letter pre colliding with previous word
+          if (pre && /^[A-Za-z]$/.test(pre) && m.index > 0 && /[A-Za-z]/.test(s[m.index - 1])) {
+            continue;
+          }
+
+          const preInfo = dirToAxisAndSign(pre);
+          const postInfo = dirToAxisAndSign(post);
+          const axis = postInfo.axis || preInfo.axis;
+          let sign = postInfo.axis ? postInfo.sign : (preInfo.axis ? preInfo.sign : 1);
+          if (signChar === '-') sign = -1;
+
+          const val = sign * (deg + min / 60 + (sec || 0) / 3600);
+          const fmt = sec !== null || hasSecMark ? 'DMS 度分秒' : (isDecimalMin || hasMinMark ? 'DM 度分' : 'DMS 度分秒');
+          items.push({ val, axis, fmt });
+        }
+
+        if (items.length === 2) {
+          const res = resolvePair(items[0], items[1]);
+          if (res) {
+            return {
+              ...res,
+              formatLabel: items[0].fmt === items[1].fmt ? items[0].fmt : 'DMS / DM 混合'
+            };
+          }
+        }
+        return null;
+      }
+
+      function parseDecimal(s) {
+        const dirPre = '(北纬|南纬|东经|西经|longitude|latitude|long|lon|lng|lat|north|south|east|west|[NSEW]|经度|纬度|经|纬)';
+        const dirPost = '(北纬|南纬|东经|西经|north|south|east|west|[NSEW])';
+        const ddRe = new RegExp(
+          dirPre + '\\s*[:=：]?\\s*([-+]?\\d{1,3}(?:\\.\\d+)?)(?:\\s*(?:°|度))?' +
+          '|' +
+          '([-+]?\\d{1,3}(?:\\.\\d+)?)(?:\\s*(?:°|度))?(?:\\s*' + dirPost + '(?![A-Za-z\\d.]))?',
+          'gi'
+        );
+
+        const items = [];
+        let m;
+        while ((m = ddRe.exec(s)) !== null) {
+          const isPrefixBranch = m[1] !== undefined;
+          const pre = isPrefixBranch ? m[1] : '';
+          const numStr = isPrefixBranch ? m[2] : m[3];
+          const post = isPrefixBranch ? '' : (m[4] || '');
+
+          const numVal = parseFloat(numStr);
+          const hasDec = numStr.includes('.');
+          const hasDeg = /[°度]/.test(m[0]);
+          const hasAxis = Boolean(pre || post);
+          if (!hasDec && !hasDeg && !hasAxis && Math.abs(numVal) > 180) continue;
+
+          // Prevent matching letter 'E'/'N' inside words or scientific notation
+          if (pre && /^[A-Za-z]$/.test(pre) && m.index > 0 && /[A-Za-z]/.test(s[m.index - 1])) {
+            continue;
+          }
+
+          const preInfo = dirToAxisAndSign(pre);
+          const postInfo = dirToAxisAndSign(post);
+          const axis = postInfo.axis || preInfo.axis;
+          let sign = 1;
+          if (postInfo.axis) sign = postInfo.sign;
+          else if (preInfo.axis) sign = preInfo.sign;
+
+          let val = numVal;
+          if (val >= 0) val *= sign;
+          else if (sign < 0) val = -Math.abs(val);
+
+          items.push({ val, axis, hasDec, hasDeg, hasAxis, raw: m[0].trim() });
+        }
+
+        // If more than 2 candidates were found (e.g. a trailing label had a number like "峰2号"),
+        // prefer the two that have decimals, degree marks, or explicit axis labels.
+        let picked = items;
+        if (items.length > 2) {
+          const strong = items.filter((it) => it.hasAxis || it.hasDeg || it.hasDec);
+          if (strong.length >= 2) picked = strong.slice(0, 2);
+          else return null;
+        }
+
+        if (picked.length === 2) {
+          const res = resolvePair(picked[0], picked[1]);
+          if (res) {
+            const hasMarker = picked[0].hasDeg || picked[1].hasDeg || picked[0].hasAxis || picked[1].hasAxis;
+            return {
+              ...res,
+              formatLabel: hasMarker ? 'DD 度标' : 'DD 十进制度'
+            };
+          }
+        }
+        return null;
+      }
+
+      function parseCoordinate(raw) {
+        if (!raw || !raw.trim()) return { empty: true };
+        const crsWarning = detectCrsWarning(raw);
+        const norm = normalizeText(raw);
+        const cleaned = stripNoise(norm);
+
+        // Try DMS / DM first, then Decimal Degrees
+        const parsed = parseDmsOrDm(cleaned) || parseDecimal(cleaned);
+        if (!parsed) {
+          return {
+            error: '未识别到有效经纬度，请检查是否包含完整的纬度与经度数值'
+          };
+        }
+
+        const isTwoStep = /【\s*GCJ[\s-]?0?2\s*】/i.test(raw.normalize('NFKC'));
+        return {
+          ...parsed,
+          formatLabel: isTwoStep ? '两步路 · ' + parsed.formatLabel : parsed.formatLabel,
+          crsWarning
+        };
+      }
+
+      /* ---------------- Formatting ---------------- */
+      function formatCoord(lat, lon, fmt) {
+        if (fmt === 'num') {
+          return `${lat.toFixed(8)}, ${lon.toFixed(8)}`;
+        }
+        const latDir = lat >= 0 ? 'N' : 'S';
+        const lonDir = lon >= 0 ? 'E' : 'W';
+        return `${Math.abs(lat).toFixed(8)}°${latDir}, ${Math.abs(lon).toFixed(8)}°${lonDir}`;
+      }
+
+      function formatOffset(meters) {
+        if (meters < 1) return `${meters.toFixed(2)} m`;
+        if (meters < 1000) return `${meters.toFixed(1)} m`;
+        return `${(meters / 1000).toFixed(2)} km`;
+      }
+
+      function formatTimeShort(ts) {
+        const d = new Date(ts);
+        const diff = (Date.now() - ts) / 1000;
+        if (diff < 60) return '刚刚';
+        if (diff < 3600) return `${Math.floor(diff / 60)} 分钟前`;
+        const pad = (n) => String(n).padStart(2, '0');
+        return `${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+      }
+
+      /* ---------------- UI Helpers ---------------- */
+      function showToast(msg) {
+        toastEl.textContent = msg;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2100);
+      }
+
+      function setCopyButtonState(copied) {
+        if (copied) {
+          copyBtn.classList.add('is-copied');
+          copyLabel.textContent = '已复制 WGS-84 经纬度';
+          copyIcon.innerHTML = '<path d="M20 6 9 17l-5-5"/>';
+        } else {
+          copyBtn.classList.remove('is-copied');
+          copyLabel.textContent = '复制 WGS-84 经纬度';
+          copyIcon.innerHTML =
+            '<rect x="9" y="9" width="13" height="13" rx="2.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>';
+        }
+      }
+
+      function createChip(text, variant, iconPath) {
+        const span = document.createElement('span');
+        span.className = 'chip' + (variant ? ' chip-' + variant : '');
+        if (iconPath) {
+          const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+          svg.setAttribute('viewBox', '0 0 24 24');
+          svg.setAttribute('fill', 'none');
+          svg.setAttribute('stroke', 'currentColor');
+          svg.setAttribute('stroke-width', '2.1');
+          svg.setAttribute('stroke-linecap', 'round');
+          svg.setAttribute('stroke-linejoin', 'round');
+          svg.innerHTML = iconPath;
+          span.appendChild(svg);
+        }
+        const txt = document.createElement('span');
+        txt.textContent = text;
+        span.appendChild(txt);
+        return span;
+      }
+
+      /* ---------------- Render Logic ---------------- */
+      function syncFormatToggle() {
+        fmtDegBtn.setAttribute('aria-pressed', String(outputFormat === 'deg'));
+        fmtNumBtn.setAttribute('aria-pressed', String(outputFormat === 'num'));
+      }
+
+      function updateOutput(saveToHistory) {
+        const raw = inputEl.value;
+        const hasText = raw.trim().length > 0;
+        clearBtn.classList.toggle('is-hidden', !hasText);
+        sampleBtn.hidden = hasText;
+
+        const parsed = parseCoordinate(raw);
+        chipsRow.innerHTML = '';
+        setCopyButtonState(false);
+
+        if (parsed.empty) {
+          lastResult = null;
+          card.classList.remove('has-result', 'has-error');
+          outputPlaceholder.hidden = false;
+          outputValue.hidden = true;
+          outputError.hidden = true;
+          copyBtn.disabled = true;
+          inputHint.textContent = '支持 DD / DMS / DM 及写反自动纠序';
+          return;
+        }
+
+        if (parsed.error) {
+          lastResult = null;
+          card.classList.remove('has-result');
+          card.classList.add('has-error');
+          outputPlaceholder.hidden = true;
+          outputValue.hidden = true;
+          outputError.hidden = false;
+          outputError.textContent = parsed.error;
+          copyBtn.disabled = true;
+          return;
+        }
+
+        const converted = gcj02ToWgs84(parsed.lat, parsed.lon);
+        const formatted = formatCoord(converted.lat, converted.lon, outputFormat);
+
+        lastResult = {
+          raw: raw.trim(),
+          inputLat: parsed.lat,
+          inputLon: parsed.lon,
+          lat: converted.lat,
+          lon: converted.lon,
+          formatted,
+          offsetMeters: converted.offsetMeters,
+          outsideChina: converted.outsideChina,
+          swapped: parsed.swapped,
+          swapReason: parsed.swapReason,
+          formatLabel: parsed.formatLabel,
+          crsWarning: parsed.crsWarning
+        };
+
+        card.classList.remove('has-error');
+        card.classList.add('has-result');
+        outputPlaceholder.hidden = true;
+        outputError.hidden = true;
+        outputValue.hidden = false;
+        outputValue.textContent = formatted;
+        copyBtn.disabled = false;
+
+        // Status chips
+        chipsRow.appendChild(
+          createChip(parsed.formatLabel, '', '<path d="M20 6 9 17l-5-5"/>')
+        );
+
+        if (parsed.swapped) {
+          chipsRow.appendChild(
+            createChip(
+              parsed.swapReason,
+              'warn',
+              '<path d="m16 3 4 4-4 4"/><path d="M20 7H4"/><path d="m8 21-4-4 4-4"/><path d="M4 17h16"/>'
+            )
+          );
+        }
+
+        if (converted.outsideChina) {
+          chipsRow.appendChild(
+            createChip(
+              '不在中国大陆偏移区，已原样保留',
+              'info',
+              '<circle cx="12" cy="12" r="9"/><path d="M12 8v4m0 4h.01"/>'
+            )
+          );
+        } else {
+          chipsRow.appendChild(
+            createChip(
+              `纠偏 ${formatOffset(converted.offsetMeters)}`,
+              'accent',
+              '<circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>'
+            )
+          );
+        }
+
+        if (parsed.crsWarning) {
+          chipsRow.appendChild(
+            createChip(
+              parsed.crsWarning,
+              'warn',
+              '<path d="M12 9v4m0 4h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/>'
+            )
+          );
+        }
+
+        if (saveToHistory) {
+          scheduleHistorySave(lastResult);
+        }
+      }
+
+      /* ---------------- Clipboard Helpers (Win11 + iPhone Safari) ---------------- */
+      async function copyText(text) {
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch (e) {
+            // Fall through to legacy fallback
+          }
+        }
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, text.length);
+          const ok = document.execCommand('copy');
+          document.body.removeChild(ta);
+          return ok;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      async function handleCopy() {
+        if (!lastResult) return;
+        const text = formatCoord(lastResult.lat, lastResult.lon, outputFormat);
+        const ok = await copyText(text);
+        if (ok) {
+          setCopyButtonState(true);
+          if (navigator.vibrate) navigator.vibrate(12);
+          saveHistoryNow(lastResult);
+          clearTimeout(copiedTimer);
+          copiedTimer = setTimeout(() => setCopyButtonState(false), 1800);
+        } else {
+          // Select text so user can tap system Copy
+          const range = document.createRange();
+          range.selectNodeContents(outputValue);
+          const sel = window.getSelection();
+          sel.removeAllRanges();
+          sel.addRange(range);
+          showToast('请长按或按 Ctrl+C 复制选中结果');
+        }
+      }
+
+      async function handlePaste() {
+        if (navigator.clipboard && navigator.clipboard.readText && window.isSecureContext) {
+          try {
+            const text = await navigator.clipboard.readText();
+            if (text && text.trim()) {
+              inputEl.value = text.trim();
+              updateOutput(true);
+              if (lastResult && navigator.vibrate) navigator.vibrate(10);
+              return;
+            }
+            showToast('剪贴板为空');
+            return;
+          } catch (e) {
+            // Permission denied or iOS Safari requires direct paste gesture
+          }
+        }
+        inputEl.focus();
+        showToast('请直接长按输入框粘贴（或 Ctrl+V）');
+      }
+
+      /* ---------------- Local History (Easter Egg) ---------------- */
+      function loadHistory() {
+        try {
+          const raw = localStorage.getItem(STORAGE_HISTORY);
+          const arr = raw ? JSON.parse(raw) : [];
+          return Array.isArray(arr) ? arr : [];
+        } catch (e) {
+          return [];
+        }
+      }
+
+      function persistHistory(items) {
+        try {
+          localStorage.setItem(STORAGE_HISTORY, JSON.stringify(items));
+        } catch (e) {}
+      }
+
+      function saveHistoryNow(res) {
+        if (!res) return;
+        const key = `${res.lat.toFixed(6)},${res.lon.toFixed(6)}`;
+        const list = loadHistory().filter((item) => item.key !== key);
+        list.unshift({
+          key,
+          raw: res.raw.slice(0, 120),
+          lat: res.lat,
+          lon: res.lon,
+          offsetMeters: res.offsetMeters,
+          outsideChina: res.outsideChina,
+          ts: Date.now()
+        });
+        persistHistory(list.slice(0, MAX_HISTORY));
+        renderHistory();
+      }
+
+      function scheduleHistorySave(res) {
+        clearTimeout(historySaveTimer);
+        historySaveTimer = setTimeout(() => saveHistoryNow(res), 650);
+      }
+
+      function renderHistory() {
+        const items = loadHistory();
+        if (!items.length) {
+          historyCard.hidden = true;
+          historyList.innerHTML = '';
+          return;
+        }
+        historyCard.hidden = false;
+        historyList.innerHTML = '';
+        items.forEach((item) => {
+          const li = document.createElement('li');
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'history-item';
+          const coord = document.createElement('span');
+          coord.className = 'history-coord';
+          coord.textContent = formatCoord(item.lat, item.lon, outputFormat);
+          const meta = document.createElement('span');
+          meta.className = 'history-meta';
+          meta.textContent = item.outsideChina
+            ? formatTimeShort(item.ts)
+            : `${formatOffset(item.offsetMeters)} · ${formatTimeShort(item.ts)}`;
+          btn.appendChild(coord);
+          btn.appendChild(meta);
+          btn.addEventListener('click', () => {
+            inputEl.value = item.raw;
+            updateOutput(false);
+            if (navigator.vibrate) navigator.vibrate(8);
+          });
+          li.appendChild(btn);
+          historyList.appendChild(li);
+        });
+      }
+
+      /* ---------------- Theme Toggle (Auto-follow system + optional override) ---------------- */
+      const darkMedia = window.matchMedia('(prefers-color-scheme: dark)');
+
+      function getEffectiveTheme() {
+        const attr = document.documentElement.getAttribute('data-theme');
+        if (attr === 'dark' || attr === 'light') return attr;
+        return darkMedia.matches ? 'dark' : 'light';
+      }
+
+      function syncThemeIcon() {
+        const isDark = getEffectiveTheme() === 'dark';
+        if (isDark) {
+          // Sun icon to switch to light
+          themeIcon.innerHTML =
+            '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/>';
+        } else {
+          // Moon icon to switch to dark
+          themeIcon.innerHTML = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+        }
+      }
+
+      themeBtn.addEventListener('click', () => {
+        const next = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        try { localStorage.setItem(STORAGE_THEME, next); } catch (e) {}
+        syncThemeIcon();
+        showToast(next === 'dark' ? '已切换至深色护眼模式' : '已切换至清新浅色模式');
+      });
+
+      if (darkMedia.addEventListener) {
+        darkMedia.addEventListener('change', syncThemeIcon);
+      }
+
+      /* ---------------- Wire Events ---------------- */
+      inputEl.addEventListener('input', () => updateOutput(true));
+      inputEl.addEventListener('paste', () => {
+        // Save right after paste populates value
+        setTimeout(() => updateOutput(true), 0);
+      });
+
+      pasteBtn.addEventListener('click', handlePaste);
+
+      clearBtn.addEventListener('click', () => {
+        inputEl.value = '';
+        updateOutput(false);
+        inputEl.focus();
+      });
+
+      sampleBtn.addEventListener('click', () => {
+        inputEl.value = SAMPLE_COORD;
+        updateOutput(true);
+      });
+
+      [fmtDegBtn, fmtNumBtn].forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const next = btn.dataset.fmt;
+          if (next === outputFormat) return;
+          outputFormat = next;
+          try { localStorage.setItem(STORAGE_FMT, outputFormat); } catch (e) {}
+          syncFormatToggle();
+          updateOutput(false);
+          renderHistory();
+        });
+      });
+
+      copyBtn.addEventListener('click', handleCopy);
+      outputBox.addEventListener('click', () => {
+        if (lastResult && window.getSelection().toString().length === 0) {
+          handleCopy();
+        }
+      });
+
+      clearHistoryBtn.addEventListener('click', () => {
+        persistHistory([]);
+        renderHistory();
+        showToast('已清空本地历史记录');
+      });
+
+      // Keyboard shortcuts on desktop (Win11)
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && inputEl.value) {
+          inputEl.value = '';
+          updateOutput(false);
+          inputEl.focus();
+        }
+        // Pressing Ctrl+V anywhere outside input focuses input cleanly
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v' && document.activeElement !== inputEl) {
+          inputEl.focus();
+        }
+      });
+
+      /* ---------------- Init & PWA Registration ---------------- */
+      syncFormatToggle();
+      syncThemeIcon();
+      updateOutput(false);
+      renderHistory();
+
+      if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('./sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

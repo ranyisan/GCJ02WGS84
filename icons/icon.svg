@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#3A9684"/>
+      <stop offset="52%" stop-color="#2B7A6B"/>
+      <stop offset="100%" stop-color="#1E5B52"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="28%" cy="18%" r="65%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="mtnBack" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#D8F0E8" stop-opacity="0.48"/>
+      <stop offset="100%" stop-color="#B9E2D4" stop-opacity="0.18"/>
+    </linearGradient>
+    <linearGradient id="mtnFront" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#DDF2EB" stop-opacity="0.9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#glow)"/>
+  <!-- Subtle contour rings -->
+  <g fill="none" stroke="#FFFFFF" stroke-opacity="0.11" stroke-width="3">
+    <ellipse cx="256" cy="268" rx="188" ry="152" transform="rotate(-14 256 268)"/>
+    <ellipse cx="256" cy="268" rx="146" ry="116" transform="rotate(-14 256 268)"/>
+    <ellipse cx="256" cy="268" rx="102" ry="82" transform="rotate(-14 256 268)"/>
+  </g>
+  <!-- Distant mountain -->
+  <path d="M96 346 L208 214 Q218 202 228 214 L292 290 L334 242 Q344 231 354 242 L422 324 L422 356 Q422 372 406 372 L112 372 Q96 372 96 356 Z" fill="url(#mtnBack)"/>
+  <!-- Front mountain -->
+  <path d="M126 364 L236 226 Q256 202 276 226 L386 364 Q394 374 380 374 L132 374 Q118 374 126 364 Z" fill="url(#mtnFront)"/>
+  <!-- Delicate trail curve -->
+  <path d="M256 222 C246 254, 294 274, 272 308 C252 338, 224 344, 214 374" fill="none" stroke="#2B7A6B" stroke-width="10" stroke-linecap="round" stroke-opacity="0.48"/>
+  <!-- Minimalist crosshair / WGS84 beacon at peak -->
+  <circle cx="256" cy="148" r="28" fill="#FFFFFF"/>
+  <circle cx="256" cy="148" r="11" fill="#2B7A6B"/>
+  <path d="M256 102 V114 M256 182 V194 M210 148 H222 M290 148 H302" stroke="#FFFFFF" stroke-width="7" stroke-linecap="round" stroke-opacity="0.88"/>
+  <circle cx="256" cy="148" r="46" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-opacity="0.34"/>
+</svg>
